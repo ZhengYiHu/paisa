@@ -26,6 +26,7 @@ interface GoalSummary {
 
 interface UserConfig {
   default_currency: string;
+  ledger_cli: string;
   readonly: boolean;
   locale: string;
   journal_path: string;

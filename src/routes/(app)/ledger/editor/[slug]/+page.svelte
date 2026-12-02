@@ -12,7 +12,7 @@
   import { redo, undo } from "@codemirror/commands";
   import type { KeyBinding } from "@codemirror/view";
   import * as toast from "bulma-toast";
-  import type { EditorView } from "codemirror";
+  import { EditorView } from "codemirror";
   import { format } from "$lib/journal";
   import _ from "lodash";
   import { onMount } from "svelte";
@@ -20,6 +20,8 @@
   import type { PageData } from "./$types";
   import FileTree from "$lib/components/FileTree.svelte";
   import FileModal from "$lib/components/FileModal.svelte";
+  import AddEntryModal from "$lib/components/AddEntryModal.svelte";
+  import { appendSeparator } from "$lib/entry";
   import { page } from "$app/stores";
 
   export let data: PageData;
@@ -192,6 +194,24 @@
     modalOpen = true;
   }
 
+  let addEntryOpen = false;
+  function addEntry(text: string) {
+    const doc = editor.state.doc;
+    const insert = appendSeparator(doc.toString()) + text + "\n";
+    const end = doc.length + insert.length;
+    editor.dispatch({
+      changes: { from: doc.length, insert },
+      selection: { anchor: end },
+      effects: EditorView.scrollIntoView(end, { y: "end" })
+    });
+    focus(editor);
+    toast.toast({
+      message: `Entry added to ${selectedFile.name}. Review it and click Save to write it to the file.`,
+      type: "is-success",
+      duration: 5000
+    });
+  }
+
   async function createFile(destinationFile: string) {
     const { saved, message } = await ajax("/api/editor/save", {
       method: "POST",
@@ -223,6 +243,14 @@
 </script>
 
 <FileModal bind:open={modalOpen} on:save={(e) => createFile(e.detail)} label="Create" help="" />
+<AddEntryModal
+  bind:open={addEntryOpen}
+  {accounts}
+  {payees}
+  {commodities}
+  fileName={selectedFile?.name}
+  on:add={(e) => addEntry(e.detail)}
+/>
 
 <section class="section tab-editor max-h-screen" style="padding-bottom: 0 !important">
   <div class="container is-fluid">
@@ -240,6 +268,21 @@
                   <i class="fas fa-file-circle-plus" />
                 </span>
                 <span>Create</span>
+              </button>
+            </p>
+          </div>
+
+          <div class="field has-addons ml-5 mb-0">
+            <p class="control">
+              <button
+                class="button is-small is-success invertable is-light"
+                disabled={!selectedFile || !editor}
+                on:click={(_e) => (addEntryOpen = true)}
+              >
+                <span class="icon is-small">
+                  <i class="fas fa-square-plus" />
+                </span>
+                <span>Add Entry</span>
               </button>
             </p>
           </div>
