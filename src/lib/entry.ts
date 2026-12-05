@@ -150,6 +150,35 @@ export function renderEntry(entry: Entry, flavor: Flavor): string {
   return format(lines.join("\n"));
 }
 
+// Restores an entry saved with JSON.stringify, dropping anything malformed.
+export function parseStoredEntry(raw: string | null): Entry | null {
+  if (!raw) return null;
+  let value: any;
+  try {
+    value = JSON.parse(raw);
+  } catch (_e) {
+    return null;
+  }
+  if (!_.isPlainObject(value) || !_.isArray(value.postings)) return null;
+
+  const str = (v: any) => (_.isString(v) ? v : "");
+  const postings = value.postings
+    .filter((p: any) => _.isPlainObject(p))
+    .map((p: any) => ({
+      account: str(p.account),
+      amount: str(p.amount),
+      commodity: str(p.commodity)
+    }));
+
+  return {
+    date: /^\d{4}-\d{2}-\d{2}$/.test(value.date) ? value.date : "",
+    status: ["", "*", "!"].includes(value.status) ? value.status : "",
+    payee: str(value.payee),
+    note: str(value.note),
+    postings
+  };
+}
+
 // Text to insert at the end of `doc` so the entry is separated by a blank line.
 export function appendSeparator(doc: string) {
   if (doc.length === 0 || doc.endsWith("\n\n")) return "";

@@ -142,6 +142,7 @@ export function renderMonthlyExpensesTimeline(
   z: d3.ScaleOrdinal<string, string, never>;
   destroy: Unsubscriber;
   legends: Legend[];
+  selectAll: (selected: boolean) => void;
 } {
   const id = "#d3-monthly-expense-timeline";
   const timeFormat = "MMM-YYYY";
@@ -172,7 +173,10 @@ export function renderMonthlyExpensesTimeline(
       destroy: () => {
         // void
       },
-      legends: []
+      legends: [],
+      selectAll: () => {
+        // void
+      }
     };
   }
 
@@ -404,19 +408,21 @@ export function renderMonthlyExpensesTimeline(
         label: iconify(group, { group: "Expenses" }),
         color: z(group),
         shape: "square",
-        onClick: () => {
-          if (selectedGroups.length == 1 && selectedGroups[0] == group) {
-            selectedGroups = groups;
-          } else {
-            selectedGroups = [group];
-          }
-
-          render(selectedGroups, get(dateRangeStore));
-        }
+        selected: true,
+        onClick: () => select(_.xor(selectedGroups, [group]))
       }) as Legend
   );
 
-  return { z: z, destroy: destroy, legends };
+  // Keeps the original group order, so the stack and colors stay stable.
+  function select(next: string[]) {
+    selectedGroups = _.filter(groups, (g) => next.includes(g));
+    legends.forEach((legend, i) => (legend.selected = selectedGroups.includes(groups[i])));
+    render(selectedGroups, get(dateRangeStore));
+  }
+
+  const selectAll = (selected: boolean) => select(selected ? groups : []);
+
+  return { z: z, destroy: destroy, legends, selectAll };
 }
 
 export function renderCurrentExpensesBreakdown(z: d3.ScaleOrdinal<string, string, never>) {

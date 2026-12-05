@@ -161,7 +161,13 @@ export function renderYearlyExpensesTimeline(
   yearStore: Writable<string>
 ) {
   if (_.isEmpty(postings)) {
-    return { z: null, legends: [] };
+    return {
+      z: null,
+      legends: [],
+      selectAll: (_selected: boolean) => {
+        // void
+      }
+    };
   }
 
   const id = "#d3-yearly-expense-timeline";
@@ -344,19 +350,21 @@ export function renderYearlyExpensesTimeline(
         label: iconify(group, { group: "Expenses" }),
         color: z(group),
         shape: "square",
-        onClick: () => {
-          if (selectedGroups.length == 1 && selectedGroups[0] == group) {
-            selectedGroups = groups;
-          } else {
-            selectedGroups = [group];
-          }
-
-          render(selectedGroups);
-        }
+        selected: true,
+        onClick: () => select(_.xor(selectedGroups, [group]))
       }) as Legend
   );
 
-  return { z, legends };
+  // Keeps the original group order, so the stack and colors stay stable.
+  function select(next: string[]) {
+    selectedGroups = _.filter(groups, (g) => next.includes(g));
+    legends.forEach((legend, i) => (legend.selected = selectedGroups.includes(groups[i])));
+    render(selectedGroups);
+  }
+
+  const selectAll = (selected: boolean) => select(selected ? groups : []);
+
+  return { z, legends, selectAll };
 }
 
 export function renderCurrentExpensesBreakdown(z: d3.ScaleOrdinal<string, string, never>) {
