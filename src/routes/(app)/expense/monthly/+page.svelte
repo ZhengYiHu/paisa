@@ -35,6 +35,7 @@
     destroy: () => void;
 
   let legends: Legend[] = [];
+  let selectAll: (selected: boolean) => void = null;
 
   let taxRate = "",
     netIncome = "",
@@ -103,7 +104,12 @@
     } = await ajax("/api/expense"));
 
     setAllowedDateRange(_.map(expenses, (e) => e.date));
-    ({ z, destroy, legends } = renderMonthlyExpensesTimeline(expenses, groups, month, dateRange));
+    ({ z, destroy, legends, selectAll } = renderMonthlyExpensesTimeline(
+      expenses,
+      groups,
+      month,
+      dateRange
+    ));
     renderer = renderCurrentExpensesBreakdown(z);
   });
 
@@ -196,7 +202,7 @@
               <ZeroState item={expenses}>
                 <strong>Oops!</strong> You have no expenses.
               </ZeroState>
-              <LegendCard {legends} clazz="ml-4 overflow-x-auto" />
+              <LegendCard {legends} multiple onSelectAll={selectAll} clazz="ml-4 overflow-x-auto" />
               <svg id="d3-monthly-expense-timeline" width="100%" height="400" />
             </div>
           </div>
