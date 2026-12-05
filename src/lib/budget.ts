@@ -1,74 +1,66 @@
 import * as d3 from "d3";
-import { darkLightColor, type AccountBudget } from "./utils";
+import { darkLightColor } from "./utils";
 import _ from "lodash";
 import COLORS from "./colors";
-import chroma from "chroma-js";
-import textures from "textures";
+import { budgetSegments, type BudgetAmounts } from "./budget_segments";
 
-export function renderBudget(element: Element, accountBudget: AccountBudget) {
+export { budgetSegments, type BudgetAmounts };
+
+// Distinct hues so every segment stands out against the neutral track.
+export function budgetColors() {
+  return {
+    track: darkLightColor("hsl(220, 10%, 26%)", "hsl(0, 0%, 88%)"),
+    spent: COLORS.gainText,
+    rollover: "#e6a700",
+    over: COLORS.lossText,
+    marker: darkLightColor("hsl(0, 0%, 92%)", "hsl(0, 0%, 29%)")
+  };
+}
+
+export function renderBudget(element: Element, accountBudget: BudgetAmounts) {
   const svg = d3.select(element).select("svg"),
-    margin = { top: 2, right: 10, bottom: 4, left: 10 },
+    margin = { top: 2, right: 10, bottom: 2, left: 10 },
     width = element.clientWidth - margin.left - margin.right,
     height = +svg.attr("height") - margin.top - margin.bottom;
 
-  const max = _.max([
-    0,
-    accountBudget.forecast,
-    accountBudget.actual,
-    accountBudget.actual - accountBudget.rollover
-  ]);
+  const colors = budgetColors();
+  const s = budgetSegments(accountBudget);
+  const spent = s.withinBudget + s.fromRollover + s.over;
+  const max = _.max([s.total, spent]);
+  if (!max) return;
+
   const x = d3.scaleLinear().domain([0, max]).range([0, width]);
   const g = svg.append("g").attr("transform", "translate(" + margin.left + "," + margin.top + ")");
-
-  const gainColor = darkLightColor(COLORS.success, COLORS.gain);
-  const texture = textures
-    .lines()
-    .strokeWidth(2)
-    .size(5)
-    .background(gainColor)
-    .stroke(chroma(gainColor).brighten().hex());
-  svg.call(texture);
+  const y = height / 2;
+  const thickness = Math.max(height - 2, 4);
 
   function renderLine(amount: number, color: string) {
-    if (amount === 0) return;
+    if (amount <= 0) return;
 
-    g.append("g")
-      .selectAll("line")
-      .data([amount])
-      .join("line")
-      .attr("class", "next")
+    g.append("line")
       .attr("stroke", color)
       .attr("stroke-linecap", "round")
-      .attr("stroke-width", 5)
-      .attr("x1", "0")
-      .attr("x2", (d) => x(d))
-      .attr("y1", height)
+      .attr("stroke-width", thickness)
+      .attr("x1", 0)
+      .attr("x2", x(amount))
+      .attr("y1", y)
+      .attr("y2", y);
+  }
+
+  // Longest first, so shorter segments are drawn on top.
+  renderLine(s.total, colors.track);
+  renderLine(spent, colors.over);
+  renderLine(s.withinBudget + s.fromRollover, colors.rollover);
+  renderLine(s.withinBudget, colors.spent);
+
+  // When overspent, mark where the budget ended.
+  if (s.over > 0 && s.total > 0) {
+    g.append("line")
+      .attr("stroke", colors.marker)
+      .attr("stroke-width", 2)
+      .attr("x1", x(s.total))
+      .attr("x2", x(s.total))
+      .attr("y1", 0)
       .attr("y2", height);
   }
-
-  renderLine(accountBudget.forecast, texture.url());
-  let yellow = 0;
-  let green = 0;
-  let red = 0;
-
-  if (accountBudget.rollover > 0 && accountBudget.actual > accountBudget.forecast) {
-    const rolloverUsed = _.min([
-      accountBudget.actual - accountBudget.forecast,
-      accountBudget.rollover
-    ]);
-    yellow = rolloverUsed;
-  }
-
-  if (accountBudget.actual > accountBudget.forecast) {
-    red = _.max([accountBudget.actual - accountBudget.forecast, 0]);
-    if (accountBudget.rollover > 0) {
-      red = _.max([red - accountBudget.rollover, 0]);
-    }
-  }
-
-  green = _.min([accountBudget.forecast, accountBudget.actual]);
-
-  renderLine(green + yellow + red, darkLightColor(COLORS.danger, COLORS.loss));
-  renderLine(green + yellow, darkLightColor(COLORS.warnText, COLORS.warn));
-  renderLine(green, darkLightColor(COLORS.success, COLORS.gain));
 }

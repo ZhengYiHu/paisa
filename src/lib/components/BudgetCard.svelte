@@ -82,7 +82,7 @@
 
   {#if canShow(accountBudget)}
     <div use:chart={{ ab: accountBudget }}>
-      <svg height="10" width="100%"></svg>
+      <svg height="14" width="100%"></svg>
     </div>
   {/if}
 </div>
