@@ -1,8 +1,10 @@
 <script lang="ts">
   import Modal from "$lib/components/Modal.svelte";
+  import SelectOrInput from "$lib/components/SelectOrInput.svelte";
   import {
     activePostings,
     imbalance,
+    parseStoredEntry,
     renderEntry,
     validateEntry,
     type Entry,
@@ -44,14 +46,59 @@
     };
   }
 
+  // Remember the last entry per journal, so instances sharing an origin
+  // (e.g. behind one reverse proxy) don't prefill each other's entries.
+  const storageKey = `paisa.addEntry.last:${USER_CONFIG?.journal_path || ""}`;
+
+  function loadLastEntry(): Entry | null {
+    try {
+      return parseStoredEntry(localStorage.getItem(storageKey));
+    } catch (_e) {
+      return null;
+    }
+  }
+
+  function saveLastEntry(entry: Entry) {
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(entry));
+    } catch (_e) {
+      // storage unavailable (private window, blocked site data)
+    }
+  }
+
+  // Prefill with the last entry added from this browser, including its date.
+  function prefillFrom(last: Entry): Entry {
+    const postings = _.cloneDeep(last.postings);
+    while (postings.length < 2) postings.push(emptyPosting());
+    return {
+      ...last,
+      date: last.date || dayjs().format("YYYY-MM-DD"),
+      status: flavor === "beancount" && last.status === "" ? "*" : last.status,
+      postings
+    };
+  }
+
+  $: accountOptions = _.sortBy(_.uniq(_.compact(accounts)));
+  $: commodityOptions = _.sortBy(_.uniq(_.compact([...commodities, defaultCommodity()])));
+
   let entry: Entry = emptyEntry();
+  let prefilled = false;
+  // Bumped whenever the form is reset, so the pickers drop their state.
+  let formVersion = 0;
   let payeeInput: HTMLInputElement;
+
+  function reset(next: Entry, isPrefilled: boolean) {
+    entry = next;
+    prefilled = isPrefilled;
+    formVersion++;
+  }
 
   let wasOpen = false;
   $: if (open !== wasOpen) {
     wasOpen = open;
     if (open) {
-      entry = emptyEntry();
+      const last = loadLastEntry();
+      reset(last ? prefillFrom(last) : emptyEntry(), !!last);
       tick().then(() => payeeInput?.focus());
     }
   }
@@ -76,6 +123,7 @@
 
   function submit(close: (e: any) => void, e: Event) {
     if (!_.isEmpty(errors)) return;
+    saveLastEntry(entry);
     dispatch("add", preview);
     close(e);
   }
@@ -97,21 +145,19 @@
   </svelte:fragment>
 
   <div slot="body">
-    <datalist id="{id}-accounts">
-      {#each accounts as account}
-        <option value={account} />
-      {/each}
-    </datalist>
     <datalist id="{id}-payees">
       {#each payees as payee}
         <option value={payee} />
       {/each}
     </datalist>
-    <datalist id="{id}-commodities">
-      {#each commodities as commodity}
-        <option value={commodity} />
-      {/each}
-    </datalist>
+
+    {#if prefilled}
+      <div class="notification is-info is-light py-2 px-3 is-size-7 mb-3">
+        Prefilled from the last entry you added. <a on:click={() => reset(emptyEntry(), false)}
+          >Start blank</a
+        >
+      </div>
+    {/if}
 
     <div class="columns is-mobile mb-0">
       <div class="column is-narrow">
@@ -160,54 +206,54 @@
     <div class="field">
       <label class="label is-small" for="{id}-postings">Postings</label>
       <div id="{id}-postings">
-        {#each entry.postings as posting, i}
-          <div class="field has-addons mb-2">
-            <div class="control is-expanded">
-              <input
-                class="input is-small"
-                type="text"
-                list="{id}-accounts"
-                placeholder={i == 0 ? "Expenses:Food" : "Assets:Checking"}
-                autocomplete="off"
-                aria-label="Account {i + 1}"
-                bind:value={posting.account}
-              />
+        {#key formVersion}
+          {#each entry.postings as posting, i}
+            <div class="field has-addons mb-2">
+              <div class="control is-expanded">
+                <SelectOrInput
+                  options={accountOptions}
+                  placeholder="Select account"
+                  newLabel="+ New account…"
+                  newPlaceholder={i == 0 ? "Expenses:Food" : "Assets:Checking"}
+                  ariaLabel="Account {i + 1}"
+                  bind:value={posting.account}
+                />
+              </div>
+              <div class="control" style="width: 9rem">
+                <input
+                  class="input is-small has-text-right"
+                  type="text"
+                  inputmode="decimal"
+                  placeholder={i == blankIndex && autoBalance.length == 1
+                    ? formatAmount(autoBalance[0][1])
+                    : "amount"}
+                  aria-label="Amount {i + 1}"
+                  bind:value={posting.amount}
+                />
+              </div>
+              <div class="control" style="width: 7rem">
+                <SelectOrInput
+                  options={commodityOptions}
+                  placeholder="—"
+                  newLabel="+ New…"
+                  newPlaceholder="commodity"
+                  ariaLabel="Commodity {i + 1}"
+                  bind:value={posting.commodity}
+                />
+              </div>
+              <div class="control">
+                <button
+                  class="button is-small"
+                  title="Remove posting"
+                  disabled={entry.postings.length <= 2}
+                  on:click={() => removePosting(i)}
+                >
+                  <span class="icon is-small"><i class="fas fa-trash-can" /></span>
+                </button>
+              </div>
             </div>
-            <div class="control" style="width: 9rem">
-              <input
-                class="input is-small has-text-right"
-                type="text"
-                inputmode="decimal"
-                placeholder={i == blankIndex && autoBalance.length == 1
-                  ? formatAmount(autoBalance[0][1])
-                  : "amount"}
-                aria-label="Amount {i + 1}"
-                bind:value={posting.amount}
-              />
-            </div>
-            <div class="control" style="width: 6rem">
-              <input
-                class="input is-small"
-                type="text"
-                list="{id}-commodities"
-                placeholder="commodity"
-                autocomplete="off"
-                aria-label="Commodity {i + 1}"
-                bind:value={posting.commodity}
-              />
-            </div>
-            <div class="control">
-              <button
-                class="button is-small"
-                title="Remove posting"
-                disabled={entry.postings.length <= 2}
-                on:click={() => removePosting(i)}
-              >
-                <span class="icon is-small"><i class="fas fa-trash-can" /></span>
-              </button>
-            </div>
-          </div>
-        {/each}
+          {/each}
+        {/key}
       </div>
       <div class="is-flex is-align-items-center is-justify-content-space-between">
         <button class="button is-small is-light" on:click={addPosting}>

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { appendSeparator, renderEntry, validateEntry, type Entry } from "./entry";
+import { appendSeparator, parseStoredEntry, renderEntry, validateEntry, type Entry } from "./entry";
 
 function entry(overrides: Partial<Entry> = {}): Entry {
   return {
@@ -127,6 +127,34 @@ describe("entry", () => {
       "beancount"
     );
     assert.deepStrictEqual(errors, ["Posting 1: commodity is required for beancount"]);
+  });
+
+  test("parseStoredEntry round trips a saved entry", () => {
+    const saved = entry({ status: "*", note: "n" });
+    assert.deepStrictEqual(parseStoredEntry(JSON.stringify(saved)), saved);
+  });
+
+  test("parseStoredEntry rejects or cleans malformed data", () => {
+    assert.strictEqual(parseStoredEntry(null), null);
+    assert.strictEqual(parseStoredEntry("not json"), null);
+    assert.strictEqual(parseStoredEntry('{"date":"2026-01-01"}'), null);
+    assert.deepStrictEqual(
+      parseStoredEntry(
+        JSON.stringify({
+          date: "yesterday",
+          status: "x",
+          payee: 1,
+          postings: [{ account: "A", amount: 5 }, "junk"]
+        })
+      ),
+      {
+        date: "",
+        status: "",
+        payee: "",
+        note: "",
+        postings: [{ account: "A", amount: "", commodity: "" }]
+      }
+    );
   });
 
   test("appendSeparator keeps one blank line between entries", () => {
